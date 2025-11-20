@@ -245,10 +245,16 @@ def compute_gae_advantage_return(
         gen_len = token_level_rewards.shape[-1]
 
         for t in reversed(range(gen_len)):
-            delta = token_level_rewards[:, t] + gamma * nextvalues - values[:, t]
-            lastgaelam_ = delta + gamma * lam * lastgaelam
-
+            #TODO: Inplement GAE computation
+            # \delta_t = delta, R_t = token_level_rewards[:, t], V(s_t) = values[:, t], V(s_t+1) =  nextvalues
+            #  \gamma = gamma, \lambda = lam, A_t = lastgaelam_  ,A_t+1 = lastgaelam
+            # 1. Derive TD-error \delta_t
+            delta = 0
+            # 2. Compute GAE advantage A_t by recursion
+            lastgaelam_ = 0
+            # End of your code
             # skip values and TD-error on observation tokens
+            # response_mask (batch_size=1) is like: [1, 1, 1, 1, 1, 0,...,0]
             nextvalues = values[:, t] * response_mask[:, t] + (1 - response_mask[:, t]) * nextvalues
             lastgaelam = lastgaelam_ * response_mask[:, t] + (1 - response_mask[:, t]) * lastgaelam
 
@@ -320,9 +326,17 @@ def compute_grpo_outcome_advantage(
                 raise ValueError(f"no score in prompt index: {idx}")
         for i in range(bsz):
             if norm_adv_by_std_in_grpo:
-                scores[i] = (scores[i] - id2mean[index[i]]) / (id2std[index[i]] + epsilon)
+                # TODO: Implement GRPO advantage computation
+                # batch index: i, group index: index[i], \epsilon: epsilon
+                # store your advantage in scores[i]
+                scores[i] = torch.tensor(0.0)
+                # End of your code
             else:
-                scores[i] = scores[i] - id2mean[index[i]]
+                # TODO: Implement GRPO advantage computation without std normalization
+                # batch index: i, group index: index[i]
+                # store your advantage in scores[i]
+                scores[i] = torch.tensor(0.0)
+                # End of your code
         scores = scores.unsqueeze(-1) * response_mask
 
     return scores, scores
@@ -800,8 +814,6 @@ def agg_loss(loss_mat: torch.Tensor, loss_mask: torch.Tensor, loss_agg_mode: str
         loss = torch.sum(seq_losses) / loss_mask.shape[-1]  # The divisor
         # (loss_mask.shape[-1]) should ideally be constant
         # throughout training to well-replicate the DrGRPO paper.
-        # TODO: Perhaps add user-defined normalizer argument to
-        # agg_loss to ensure divisor stays constant throughout.
     else:
         raise ValueError(f"Invalid loss_agg_mode: {loss_agg_mode}")
 
@@ -853,23 +865,26 @@ def compute_policy_loss(
         + f" but get the value: {clip_ratio_c}."
     )
 
-    negative_approx_kl = log_prob - old_log_prob
+    negative_approx_kl = log_prob - old_log_prob 
     # Clamp negative_approx_kl for stability
     negative_approx_kl = torch.clamp(negative_approx_kl, min=-20.0, max=20.0)
-    ratio = torch.exp(negative_approx_kl)
+    ratio = torch.exp(negative_approx_kl) # importance weighting ratio \pi(a|s)/\pi_old(a|s)
     ppo_kl = verl_F.masked_mean(-negative_approx_kl, response_mask)
-
-    pg_losses1 = -advantages * ratio
+    # TODO: Implement PPO objective
+    # 1. Negative policy gradient loss without clipping: pg_losses1 = -A * ratio
+    pg_losses1 = None
+    # 2. Negative policy gradient loss with clipping: pg_losses2 = -A * clip(ratio, 1-cliprange, 1+cliprange)
+    # Use torch.clamp(x,lower,upper) for clipping
     if cliprange_low is None:
         cliprange_low = cliprange
     if cliprange_high is None:
         cliprange_high = cliprange
-    pg_losses2 = -advantages * torch.clamp(
-        ratio, 1 - cliprange_low, 1 + cliprange_high
-    )  # - clip(ratio, 1-cliprange, 1+cliprange) * A
-    clip_pg_losses1 = torch.maximum(
-        pg_losses1, pg_losses2
-    )  # max(-ratio * A, -clip(ratio, 1-cliprange, 1+cliprange) * A)
+    pg_losses2 = None
+    # 3. Maximum of the two losses: clip_pg_losses1 = max(pg_losses1, pg_losses2)
+    # max(-x,-y) = -min(x,y)
+    # Use torch.maximum(x,y) for element-wise maximum
+    clip_pg_losses1 = None # max(-ratio * A, -clip(ratio, 1-cliprange, 1+cliprange) * A)
+    # End of your code
     pg_clipfrac = verl_F.masked_mean(torch.gt(pg_losses2, pg_losses1).float(), response_mask)
 
     pg_losses3 = -advantages * clip_ratio_c
@@ -941,17 +956,21 @@ def compute_policy_loss_vanilla(
     ratio = torch.exp(negative_approx_kl)
     ppo_kl = verl_F.masked_mean(-negative_approx_kl, response_mask)
 
-    pg_losses1 = -advantages * ratio
+    # TODO: Implement PPO objective
+    # 1. Negative policy gradient loss without clipping: pg_losses1 = -A * ratio
+    pg_losses1 = None
+    # 2. Negative policy gradient loss with clipping: pg_losses2 = -A * clip(ratio, 1-cliprange, 1+cliprange)
+    # Use torch.clamp(x,lower,upper) for clipping
     if cliprange_low is None:
         cliprange_low = cliprange
     if cliprange_high is None:
         cliprange_high = cliprange
-    pg_losses2 = -advantages * torch.clamp(
-        ratio, 1 - cliprange_low, 1 + cliprange_high
-    )  # - clip(ratio, 1-cliprange, 1+cliprange) * A
-    clip_pg_losses1 = torch.maximum(
-        pg_losses1, pg_losses2
-    )  # max(-ratio * A, -clip(ratio, 1-cliprange, 1+cliprange) * A)
+    pg_losses2 = None
+    # 3. Maximum of the two losses: clip_pg_losses1 = max(pg_losses1, pg_losses2)
+    # max(-x,-y) = -min(x,y)
+    # Use torch.maximum(x,y) for element-wise maximum
+    clip_pg_losses1 = None # max(-ratio * A, -clip(ratio, 1-cliprange, 1+cliprange) * A)
+    # End of your code
     pg_clipfrac = verl_F.masked_mean(torch.gt(pg_losses2, pg_losses1).float(), response_mask)
 
     pg_losses3 = -advantages * clip_ratio_c
